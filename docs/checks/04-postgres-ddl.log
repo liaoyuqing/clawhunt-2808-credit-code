@@ -1,0 +1,36 @@
+﻿COMMAND: $env:CRM_DATABASE_URL=postgresql+psycopg://; python -m alembic upgrade head --sql
+BEGIN;
+
+CREATE TABLE alembic_version (
+    version_num VARCHAR(32) NOT NULL, 
+    CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
+);
+
+-- Running upgrade  -> 0001_create_companies
+
+CREATE TABLE companies (
+    id UUID NOT NULL, 
+    org_id UUID NOT NULL, 
+    site_id UUID NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    created_by UUID, 
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    deleted_at TIMESTAMP WITH TIME ZONE, 
+    name VARCHAR(200) NOT NULL, 
+    uscc VARCHAR(18) NOT NULL, 
+    industry_code VARCHAR(4) NOT NULL, 
+    status VARCHAR(16) NOT NULL, 
+    lifecycle_changed_at TIMESTAMP WITH TIME ZONE, 
+    lifecycle_reason VARCHAR(200), 
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_companies_status ON companies (status);
+
+CREATE INDEX ix_companies_uscc ON companies (uscc);
+
+INSERT INTO alembic_version (version_num) VALUES ('0001_create_companies') RETURNING alembic_version.version_num;
+
+COMMIT;
+
+EXIT=0

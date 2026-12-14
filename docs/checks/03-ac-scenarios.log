@@ -1,0 +1,16 @@
+﻿COMMAND: python scripts/api_scenarios.py
+AC2 name normalization
+  create normalized  status=201 name='ABC （北京） 科技'
+  short name         status=422 code=CRM_NAME_INVALID
+AC1 USCC validation
+  wrong check digit  status=422 code=CRM_USCC_INVALID
+  letter I           status=422 code=CRM_USCC_INVALID
+  accepted code      91350100M000100Y43
+Industry dictionary
+  categories=20 majors=97 invalid_status=422 code=CRM_INDUSTRY_INVALID
+AC3 lifecycle transitions
+  prospect->active   status=409 code=CRM_LIFECYCLE_INVALID_TRANSITION allowed=['signing']
+  active->churned    status=200 new_status=churned lifecycle_changed_at=set
+AC4 reason policy
+  churned no reason  status=422 code=CRM_LIFECYCLE_REASON_REQUIRED
+EXIT=0
