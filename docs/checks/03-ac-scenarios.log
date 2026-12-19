@@ -1,4 +1,5 @@
-﻿COMMAND: python scripts/api_scenarios.py
+COMMAND: python scripts/api_scenarios.py  # on PostgreSQL 16 via CRM_DATABASE_URL
+DB: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) (backend=postgresql)
 AC2 name normalization
   create normalized  status=201 name='ABC （北京） 科技'
   short name         status=422 code=CRM_NAME_INVALID

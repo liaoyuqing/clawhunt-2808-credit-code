@@ -1,5 +1,5 @@
-﻿COMMAND: python -m pytest --no-header -q -p no:asyncio
+COMMAND: python -m pytest --no-header -q -p no:asyncio
 ........................................................................ [ 74%]
 .........................                                                [100%]
-97 passed in 1.89s
+97 passed in 3.33s
 EXIT=0

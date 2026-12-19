@@ -1,0 +1,40 @@
+# Fresh disposable PG16 container. No alembic command is run by hand before pytest:
+# the session fixture in tests/conftest.py verifies PostgreSQL 16 and runs
+# `alembic upgrade head` itself.
+
+COMMAND: docker compose up -d --wait db
+Network clawhunt-2808-pg16_default Creating 
+ Network clawhunt-2808-pg16_default Created 
+ Container clawhunt-2808-pg16 Creating 
+ Container clawhunt-2808-pg16 Created 
+ Container clawhunt-2808-pg16 Starting 
+ Container clawhunt-2808-pg16 Started 
+ Container clawhunt-2808-pg16 Waiting 
+ Container clawhunt-2808-pg16 Healthy
+
+COMMAND: docker compose exec -T db psql -U crm -d crm_test -tAc "SELECT version()"
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+COMMAND: docker compose exec -T db psql -U crm -d crm_test -tAc "SELECT coalesce(to_regclass('public.companies')::text, 'ABSENT'), coalesce(to_regclass('public.alembic_version')::text, 'ABSENT')"
+ABSENT|ABSENT
+
+COMMAND: python -m pytest --no-header -q -p no:asyncio
+........................................................................ [ 74%]
+.........................                                                [100%]
+97 passed in 3.33s
+EXIT=0
+
+COMMAND: docker compose exec -T db psql -U crm -d crm_test -tAc "SELECT version_num FROM alembic_version"
+0001_create_companies
+COMMAND: docker compose exec -T db psql -U crm -d crm_test -tAc "SELECT count(*) FROM companies"
+0
+COMMAND: docker compose exec -T db psql -U crm -d crm_test -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='companies'"
+13
+
+COMMAND: docker compose down -v
+Container clawhunt-2808-pg16 Stopping 
+ Container clawhunt-2808-pg16 Stopped 
+ Container clawhunt-2808-pg16 Removing 
+ Container clawhunt-2808-pg16 Removed 
+ Network clawhunt-2808-pg16_default Removing 
+ Network clawhunt-2808-pg16_default Removed
+EXIT=0

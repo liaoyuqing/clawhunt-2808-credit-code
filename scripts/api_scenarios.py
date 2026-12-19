@@ -1,11 +1,12 @@
-"""Acceptance scenarios for the four ACs, runnable without a network listener.
+"""Acceptance scenarios for the four ACs against PostgreSQL 16.
 
-Run from the repository root:
+Run from the repository root with CRM_DATABASE_URL pointing at PostgreSQL 16:
 
     python scripts/api_scenarios.py
 
-The script prints real HTTP status codes and error codes produced by the
-FastAPI application through Starlette TestClient. No external service is used.
+The script verifies the server is PostgreSQL 16, applies ``alembic upgrade head``
+and then prints real HTTP status codes and error codes produced by the FastAPI
+application through Starlette TestClient. Rows created here are removed at exit.
 """
 
 from __future__ import annotations
@@ -15,15 +16,17 @@ import sys
 import uuid
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 os.environ["CRM_AUTO_CREATE"] = "0"
 
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from crm.db import Base, get_db
+from crm.db import get_db
 from crm.main import app
 from crm.models import Company
 from crm.validation.industry import category_count, major_count
@@ -32,29 +35,56 @@ VALID_USCC = "91350100M000100Y43"
 
 
 def main() -> int:
-    engine = create_engine(
-        "sqlite+pysqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    url = os.environ.get("CRM_DATABASE_URL", "").strip()
+    if not url.startswith("postgresql"):
+        print(
+            "CRM_DATABASE_URL must point at PostgreSQL 16 (for example the "
+            "repository's docker compose database).",
+            file=sys.stderr,
+        )
+        return 2
 
-    def override_get_db():
-        session = session_factory()
-        try:
-            yield session
-        finally:
-            session.close()
-
-    app.dependency_overrides[get_db] = override_get_db
-
+    engine = create_engine(url, pool_pre_ping=True)
     try:
-        with TestClient(app) as client:
-            run(client, session_factory)
+        with engine.connect() as connection:
+            backend = connection.dialect.name
+            version = connection.execute(text("SHOW server_version")).scalar_one()
+            version_num = int(
+                connection.execute(text("SHOW server_version_num")).scalar_one()
+            )
+        if backend != "postgresql" or not 160000 <= version_num < 170000:
+            print(
+                f"PostgreSQL 16 required, connected backend is {backend!r} {version!r}",
+                file=sys.stderr,
+            )
+            return 2
+        print(f"DB: PostgreSQL {version} (backend={backend})")
+
+        alembic_config = Config()
+        alembic_config.set_main_option("script_location", str(ROOT / "alembic"))
+        alembic_config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+        command.upgrade(alembic_config, "head")
+
+        session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+        def override_get_db():
+            session = session_factory()
+            try:
+                yield session
+            finally:
+                session.close()
+
+        app.dependency_overrides[get_db] = override_get_db
+        try:
+            with engine.begin() as connection:
+                connection.execute(text("DELETE FROM companies"))
+            with TestClient(app) as client:
+                run(client, session_factory)
+        finally:
+            app.dependency_overrides.clear()
+            with engine.begin() as connection:
+                connection.execute(text("DELETE FROM companies"))
     finally:
-        app.dependency_overrides.clear()
-        Base.metadata.drop_all(engine)
         engine.dispose()
     return 0
 
