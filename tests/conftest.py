@@ -1,7 +1,8 @@
 """Shared pytest fixtures: every database test runs on a real PostgreSQL 16.
 
 Set ``CRM_DATABASE_URL`` to a PostgreSQL 16 database before running pytest
-(for example the disposable container started by ``docker compose up -d --wait db``).
+(for example a dedicated schema on a PostgreSQL 16 test instance, selected with
+``?options=-csearch_path%3Dyour_schema`` so it cannot clash with existing tables).
 There is no SQLite fallback: the session fixture refuses any other backend and
 applies ``alembic upgrade head`` before the first test.
 """

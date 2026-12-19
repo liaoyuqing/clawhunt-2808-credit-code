@@ -38,8 +38,7 @@ def main() -> int:
     url = os.environ.get("CRM_DATABASE_URL", "").strip()
     if not url.startswith("postgresql"):
         print(
-            "CRM_DATABASE_URL must point at PostgreSQL 16 (for example the "
-            "repository's docker compose database).",
+            "CRM_DATABASE_URL must point at PostgreSQL 16.",
             file=sys.stderr,
         )
         return 2

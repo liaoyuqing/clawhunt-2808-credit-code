@@ -3,13 +3,13 @@
 会员空间平台 CRM 核心对象的企业名称、统一社会信用代码（USCC）、行业代码规范化与校验，以及企业生命周期流转接口。
 
 - 运行时：Python 3.11+、FastAPI、SQLAlchemy 2、Alembic
-- 数据库：生产与测试均为 PostgreSQL 16（pgvector 镜像）；pytest 不使用 SQLite，测试夹具拒绝非 PostgreSQL 16 的连接
+- 数据库：生产与测试均为 PostgreSQL 16；pytest 不使用 SQLite，测试夹具拒绝非 PostgreSQL 16 的连接
 - 业务表统一带 `id`、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`
 - 不引入任何向境外发送数据的第三方 SDK；配置只从环境变量读取
 
-## 快速开始（Docker + PostgreSQL 16）
+## 快速开始（PostgreSQL 16）
 
-要求：Python 3.11+（实测 3.11.9）与 Docker（含 Compose v2）。`docker-compose.yml` 使用 `pgvector/pgvector:pg16` 镜像启动一次性测试库（实测服务端 `PostgreSQL 16.16`），端口只映射到本机回环地址 `localhost:25460`，库 `crm_test`、角色 `crm`、无口令（trust 仅用于该本地一次性容器，`docker compose down -v` 即删除，不得用于生产）。
+要求：Python 3.11+（实测 3.11.9）与一个可连接的 PostgreSQL 16 实例（返修实测服务端为 `PostgreSQL 16.16`，含 pgvector 0.8.7）。测试库可以是空库，也可以是与其它项目共用的实例：在 `CRM_DATABASE_URL` 的查询参数中把 `options` 设为 `-csearch_path=独立schema名`（等号在 URL 中写作 `%3D`），让夹具只在指定独立 schema 内建表，不影响库里已有的表。
 
 ```bash
 python -m venv .venv
@@ -17,28 +17,19 @@ python -m venv .venv
 # macOS / Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
-docker compose up -d --wait db
-# bash / zsh:
-export CRM_DATABASE_URL='postgresql+psycopg://crm@localhost:25460/crm_test'
-# Windows PowerShell（与上一行二选一）:
-# $env:CRM_DATABASE_URL='postgresql+psycopg://crm@localhost:25460/crm_test'
+# 先在当前 shell 设置 CRM_DATABASE_URL：指向 PostgreSQL 16，并带上
+# ?options=-csearch_path%3D独立schema；口令由部署环境注入，不写入仓库。
+# bash 用 export CRM_DATABASE_URL=...，PowerShell 用 $env:CRM_DATABASE_URL=...
 
 python -m alembic upgrade head
 python -m pytest --no-header -q -p no:asyncio
-docker compose down -v
 ```
 
 预期最后一行 `97 passed`，退出码 0。测试夹具不使用 SQLite：未设置 `CRM_DATABASE_URL`、或后端不是 PostgreSQL 16 时，pytest 直接以退出码 1 结束，不执行任何用例。
 
-`tests/conftest.py` 的会话级自动夹具连接 `CRM_DATABASE_URL`：先读取 `SHOW server_version` / `SHOW server_version_num` 确认服务端主版本是 16，再调用 Alembic `upgrade head`；每个使用数据库夹具的用例前后清空 `companies` 表。包括接口与生命周期流转在内的全部 97 条用例都在真实 PostgreSQL 16 与迁移生成的表上运行。测试期间 `CRM_AUTO_CREATE=0`，表结构只由 Alembic 管理。
+`tests/conftest.py` 的会话级自动夹具连接 `CRM_DATABASE_URL`：先读取 `SHOW server_version` / `SHOW server_version_num` 确认服务端主版本是 16，再调用 Alembic `upgrade head`；每个使用数据库夹具的用例前后清空当前 schema 的 `companies` 表。包括接口与生命周期流转在内的全部 97 条用例都在真实 PostgreSQL 16 与迁移生成的表上运行。测试期间 `CRM_AUTO_CREATE=0`，表结构只由 Alembic 管理。
 
-一条命令完成「起容器 → 迁移 → 全量 pytest → 拆容器」：
-
-```bash
-python scripts/selftest_pg16.py
-```
-
-脚本默认使用宿主端口 25460（可用 `CRM_TEST_PORT` 覆盖 `docker-compose.yml` 的端口，同时需修改连接串端口）；无论用例是否失败都会执行 `docker compose down -v`。若使用已有 PostgreSQL 16 实例，把 `CRM_DATABASE_URL` 指向它并执行 `alembic upgrade head` 与 pytest 即可，无需 Docker。
+不需要预装 Docker；任何可连接的 PostgreSQL 16 实例均可。测试完成后可删除自己创建的独立 schema（`DROP SCHEMA 独立schema CASCADE`），共用实例上的其他 schema 不受影响。
 
 ## 运行服务
 
@@ -67,10 +58,8 @@ uvicorn crm.main:app --port 8000
 | `crm/routers/companies.py` | 企业创建、读取、更新接口 |
 | `crm/routers/crm_lifecycle.py` | 生命周期流转接口 |
 | `alembic/` | PostgreSQL 建表迁移 |
-| `tests/` | 参数化测试（真实 PostgreSQL 16，夹具自动执行 Alembic 迁移） |
+| `tests/` | 参数化测试（真实 PostgreSQL 16，`tests/conftest.py` 夹具自动执行 Alembic 迁移） |
 | `docs/checks/` | 真实命令输出日志 |
-| `docker-compose.yml` | 一次性 PostgreSQL 16（pgvector 镜像）测试容器 |
-| `scripts/selftest_pg16.py` | 一条命令：起容器 → Alembic → 全量 pytest → 清理 |
 | `scripts/api_scenarios.py` | 在 PostgreSQL 16 上复跑的接口验收脚本 |
 
 ## 规则表
@@ -186,25 +175,23 @@ stateDiagram-v2
 ## 测试与证据
 
 ```bash
-docker compose up -d --wait db
-export CRM_DATABASE_URL='postgresql+psycopg://crm@localhost:25460/crm_test'
+# CRM_DATABASE_URL 已指向 PostgreSQL 16（带独立 schema 的 search_path）
 python -m alembic upgrade head
 python -m pytest --no-header -q -p no:asyncio
 python -m pytest --collect-only -q --no-header -p no:asyncio -p no:randomly
 python scripts/api_scenarios.py
-docker compose down -v
 ```
 
-`docs/checks/` 中的日志由以下命令在真实 PostgreSQL 16 上运行产生（Windows、PowerShell、Python 3.11.9、pytest 9.2.0；镜像 `pgvector/pgvector:pg16`，实测服务端 `PostgreSQL 16.16`）：
+`docs/checks/` 中的日志由以下命令在真实 PostgreSQL 16 上运行产生（Windows、PowerShell、Python 3.11.9、pytest 9.2.0、SQLAlchemy 2.0.36、psycopg 3.2.3、Alembic 1.14.0；服务端实测 `PostgreSQL 16.16`，含 `vector 0.8.7`；测试库 `dazi_test16` 内为本次运行单独创建的 schema `clawhunt_2808`，日志只保留脱敏后的连接信息）：
 
 | 文件 | 内容 |
 | --- | --- |
-| `01-pytest.log` | 新起空 PG16 容器后全量 pytest：97 passed，EXIT=0 |
+| `01-pytest.log` | 全新空 schema 上直接全量 pytest（夹具校验 PG16 并自动迁移）：97 passed，EXIT=0 |
 | `02-collect.log` | 用例收集清单与参数化用例数 |
 | `03-ac-scenarios.log` | 在 PG16 上执行的接口场景：数据库版本、校验/流转状态码与错误码 |
-| `04-postgres-ddl.log` | `alembic upgrade head --sql` 离线生成的 PostgreSQL 方言 DDL（保留作对照） |
-| `05-pg16-selftest.log` | `python scripts/selftest_pg16.py` 原始输出：compose 启动、PG 版本、`alembic upgrade head`、`alembic current`、97 passed、清理 |
-| `06-pg16-fixture.log` | 空 PG16 容器不手工迁移直接 pytest：夹具自动迁移后 97 passed，`alembic_version=0001_create_companies`、`companies` 0 行 13 列 |
+| `04-postgres-ddl.log` | `alembic upgrade head --sql` 离线生成的 PostgreSQL 方言 DDL（保留作对照，不是运行证据） |
+| `05-pg16-migrate-pytest.log` | 全新 schema 上手工执行 `alembic upgrade head` 与 `alembic current` 后再跑全量 pytest：`0001_create_companies (head)`、97 passed、EXIT=0 |
+| `06-pg16-fixture.log` | 全新空 schema 不手工迁移直接 pytest：夹具自动迁移后 97 passed、EXIT=0，`alembic_version=0001_create_companies`、`companies` 0 行 13 列 |
 
 逐条 AC 与日志的对应关系见 `docs/checks/README.md`。
 
@@ -212,8 +199,8 @@ docker compose down -v
 
 - **纯函数优先**：名称、USCC、行业校验均不依赖数据库，线索/合同/企业三条链路共用同一实现。
 - **表驱动流转**：新增或调整流转只改 `LIFECYCLE_EDGES`，测试直接读取同一张表。
-- **真实 PG16 验证**：模型使用 SQLAlchemy `Uuid` 等 PostgreSQL 兼容类型；测试与生产均由 Alembic 在 PostgreSQL 16 上建表，测试夹具不再使用 SQLite，全部接口与流转用例均在真实 PostgreSQL 16 上运行。
-- **运行期无额外中间件依赖**：本单不涉及 Redis 与 pgvector 的读写（测试镜像提供 pgvector，但业务表未使用向量列）；未引入消息队列、外部工商核验或第三方 SDK。运行 pytest 需要可连接的 PostgreSQL 16。
+- **真实 PG16 验证**：模型使用 SQLAlchemy `Uuid` 等 PostgreSQL 兼容类型；测试与生产均由 Alembic 在 PostgreSQL 16 上建表，测试夹具不使用 SQLite，全部接口与流转用例均在真实 PostgreSQL 16 上运行。
+- **运行期无额外中间件依赖**：本单不涉及 Redis 与 pgvector 的读写（测试实例提供 pgvector 0.8.7，但业务表未使用向量列）；未引入消息队列、外部工商核验或第三方 SDK。运行 pytest 需要可连接的 PostgreSQL 16。
 
 ## 对接点
 

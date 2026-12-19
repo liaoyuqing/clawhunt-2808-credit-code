@@ -1,5 +1,19 @@
+# #2808 rework evidence - full pytest suite on an empty schema; fixture runs Alembic
+# Captured: 2026-12-19T13:11:15Z
+# DB server: PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
+# DB server_version_num: 160016
+# DB: database=dazi_test16 schema=clawhunt_2808 user=postgres
+# DB endpoint: PostgreSQL 16 test instance via local SSH tunnel; address omitted from the repository; client port=15433 target server port=5433
+# Extensions: pg_trgm 1.6, plpgsql 1.0, vector 0.8.7
+# Client: Python 3.11.9; SQLAlchemy 2.0.36; psycopg 3.2.3; Alembic 1.14.0; pytest 9.2.0; FastAPI 0.168.0
+# Connection URL and credentials came from the runtime environment only and are not written to this log or to the repository.
+
 COMMAND: python -m pytest --no-header -q -p no:asyncio
 ........................................................................ [ 74%]
 .........................                                                [100%]
-97 passed in 3.33s
+97 passed in 26.47s
 EXIT=0
+
+STATE: schema=clawhunt_2808 tables=['alembic_version', 'companies']
+STATE: schema=clawhunt_2808 companies=PRESENT alembic_version=['0001_create_companies'] rows=0 columns=13
+STATE: schema=clawhunt_2808 companies_column_names=['id', 'org_id', 'site_id', 'created_at', 'created_by', 'updated_at', 'deleted_at', 'name', 'uscc', 'industry_code', 'status', 'lifecycle_changed_at', 'lifecycle_reason']
