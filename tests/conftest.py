@@ -36,7 +36,7 @@ def _test_database_url() -> str:
     if not url:
         pytest.exit(
             "CRM_DATABASE_URL is required: the test suite runs on PostgreSQL 16 only. "
-            "Start the repository's PostgreSQL 16 container and export the URL from README.",
+            "Point it at a PostgreSQL 16 database as described in README.",
             returncode=1,
         )
     if not url.startswith("postgresql"):
